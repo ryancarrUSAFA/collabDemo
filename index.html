@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>4-Phase Stepper Demo</title>
+  <style>
+    :root {
+      --bg: #0d1117;
+      --panel: #161b22;
+      --accent: #5eead4;
+      --accent-2: #f472b6;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --danger: #f87171;
+      --grid: rgba(255,255,255,0.08);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at 20% 20%, rgba(94,234,212,0.1), transparent 25%),
+                  radial-gradient(circle at 80% 30%, rgba(244,114,182,0.08), transparent 25%),
+                  var(--bg);
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .shell {
+      width: min(1080px, 100%);
+      background: var(--panel);
+      border: 1px solid #21262d;
+      border-radius: 16px;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.35);
+      padding: 20px;
+      display: grid;
+      grid-template-columns: 1.2fr 0.8fr;
+      gap: 20px;
+    }
+    h1 { margin: 0 0 6px; font-size: 22px; letter-spacing: 0.3px; }
+    p.sub { margin: 0 0 12px; color: var(--muted); font-size: 14px; }
+    .controls, .visual {
+      background: linear-gradient(145deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+      border: 1px solid #20252d;
+      border-radius: 14px;
+      padding: 16px;
+    }
+    .control-row {
+      display: grid;
+      grid-template-columns: 140px 1fr;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    label { color: var(--muted); font-size: 14px; }
+    select, button, input[type="range"] {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1px solid #2b3139;
+      background: #0f141b;
+      color: var(--text);
+      font-size: 14px;
+      outline: none;
+    }
+    button { cursor: pointer; transition: transform 0.08s ease, border-color 0.2s; }
+    button:hover { transform: translateY(-1px); border-color: var(--accent); }
+    button:active { transform: translateY(0); }
+    .inline-buttons { display: flex; gap: 8px; }
+    .stat {
+      display: flex;
+      justify-content: space-between;
+      color: var(--muted);
+      font-size: 13px;
+      margin: 4px 0;
+    }
+    .stat strong { color: var(--text); }
+    .visual {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 12px;
+    }
+    .disc-wrap {
+      position: relative;
+      aspect-ratio: 1 / 1;
+      width: 100%;
+      background:
+        radial-gradient(circle at center, rgba(255,255,255,0.05), rgba(255,255,255,0.0) 55%),
+        conic-gradient(from 0deg, rgba(255,255,255,0.08) 0deg 5deg, transparent 5deg 90deg);
+      border-radius: 16px;
+      border: 1px solid #1c222b;
+      overflow: hidden;
+    }
+    .disc {
+      position: absolute;
+      inset: 14%;
+      border-radius: 50%;
+      background: radial-gradient(circle, #111823 0%, #0d1117 55%, #0a0f17 100%);
+      border: 1px solid #1f2630;
+      box-shadow: inset 0 0 30px rgba(0,0,0,0.5);
+    }
+    .ticks {
+      position: absolute;
+      inset: 12%;
+      border-radius: 50%;
+      border: 1px dashed var(--grid);
+    }
+    .pointer {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 3px;
+      height: 44%;
+      background: linear-gradient(180deg, var(--accent), var(--accent-2));
+      transform-origin: center 100%;
+      transform: translate(-50%, -100%) rotate(0deg);
+      border-radius: 3px;
+      box-shadow: 0 0 14px rgba(94,234,212,0.5);
+    }
+    .hub {
+      position: absolute;
+      width: 18px;
+      height: 18px;
+      background: #0d1117;
+      border: 2px solid #222933;
+      border-radius: 50%;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+    }
+    .coil-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+    }
+    .coil {
+      padding: 12px 10px;
+      background: #0f141b;
+      border: 1px solid #222933;
+      border-radius: 12px;
+      text-align: center;
+      color: var(--muted);
+      transition: border-color 0.2s, color 0.2s, box-shadow 0.2s;
+      font-size: 14px;
+    }
+    .coil.active {
+      border-color: var(--accent);
+      color: var(--text);
+      box-shadow: 0 0 16px rgba(94,234,212,0.15);
+    }
+    .log {
+      background: #0f141b;
+      border: 1px solid #222933;
+      border-radius: 12px;
+      padding: 10px;
+      font-size: 12px;
+      color: var(--muted);
+      max-height: 160px;
+      overflow: auto;
+      line-height: 1.4;
+    }
+    .mode-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      border-radius: 999px;
+      background: rgba(94,234,212,0.08);
+      border: 1px solid rgba(94,234,212,0.25);
+      color: var(--text);
+      font-size: 13px;
+    }
+    .pill-danger { background: rgba(248,113,113,0.12); border-color: rgba(248,113,113,0.35); }
+    .hr { height: 1px; background: #20252d; margin: 12px 0; }
+    @media (max-width: 900px) {
+      .shell { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <div class="visual">
+      <div>
+        <h1>4-Phase Stepper Motor Simulator</h1>
+        <p class="sub">Flip between full-step and half-step, change speed and direction, and watch coil activation.</p>
+      </div>
+      <div class="disc-wrap">
+        <div class="ticks"></div>
+        <div class="disc"></div>
+        <div class="pointer" id="pointer"></div>
+        <div class="hub"></div>
+      </div>
+      <div class="coil-grid" id="coils">
+        <div class="coil" data-coil="A">Coil A</div>
+        <div class="coil" data-coil="B">Coil B</div>
+        <div class="coil" data-coil="C">Coil C</div>
+        <div class="coil" data-coil="D">Coil D</div>
+      </div>
+      <div class="log" id="log"></div>
+    </div>
+
+    <div class="controls">
+      <div class="control-row">
+        <label for="mode">Stepping mode</label>
+        <select id="mode">
+          <option value="full">Full step (two-phase on)</option>
+          <option value="half">Half step (single+dual)</option>
+        </select>
+      </div>
+      <div class="control-row">
+        <label for="speed">Step rate (steps/s)</label>
+        <input type="range" id="speed" min="0" max="400" value="120" step="1">
+      </div>
+      <div class="stat">Commanded: <strong id="stepRateLabel">120</strong> steps/s</div>
+      <div class="stat">Target RPM: <strong id="rpmLabel">36.0</strong> rpm</div>
+      <div class="stat">Steps per rev: <strong id="sprLabel">200</strong></div>
+      <div class="control-row">
+        <label>Direction</label>
+        <div class="inline-buttons">
+          <button id="dirFwd">Forward</button>
+          <button id="dirRev">Reverse</button>
+        </div>
+      </div>
+      <div class="control-row">
+        <label>Run control</label>
+        <div class="inline-buttons">
+          <button id="runToggle">Pause</button>
+          <button id="stepOnce">Single step</button>
+        </div>
+      </div>
+      <div class="hr"></div>
+      <div class="mode-pill" id="modePill">Full step engaged</div>
+      <div style="height:10px;"></div>
+      <div class="stat">Current step: <strong id="stepIndex">0</strong></div>
+      <div class="stat">Absolute steps: <strong id="absoluteSteps">0</strong></div>
+      <div class="stat">Sim angle: <strong id="angleLabel">0.0 deg</strong></div>
+      <div class="stat">Last phase: <strong id="phaseLabel">AB</strong></div>
+      <div class="hr"></div>
+      <div class="stat"><strong>How to use</strong></div>
+      <div class="stat">1) Drag speed, 2) change mode, 3) pause/run, 4) single step to inspect.</div>
+      <div class="stat">Observe coil highlights and pointer resolution between modes.</div>
+    </div>
+  </div>
+
+  <script>
+    // Lookup tables for 4-phase bipolar stepper
+    const stepTables = {
+      full: [
+        ["A","B"],
+        ["B","C"],
+        ["C","D"],
+        ["D","A"],
+      ],
+      half: [
+        ["A"],
+        ["A","B"],
+        ["B"],
+        ["B","C"],
+        ["C"],
+        ["C","D"],
+        ["D"],
+        ["D","A"],
+      ],
+    };
+
+    const stepsPerRevFull = 200; // 1.8 deg
+    const state = {
+      mode: "full",
+      running: true,
+      direction: 1,
+      stepRate: 120, // steps per second
+      tableIndex: 0,
+      absoluteSteps: 0,
+      lastTick: performance.now(),
+    };
+
+    const pointerEl = document.getElementById("pointer");
+    const coilEls = [...document.querySelectorAll(".coil")];
+    const logEl = document.getElementById("log");
+    const stepRateLabel = document.getElementById("stepRateLabel");
+    const rpmLabel = document.getElementById("rpmLabel");
+    const sprLabel = document.getElementById("sprLabel");
+    const stepIndexLabel = document.getElementById("stepIndex");
+    const absoluteStepsLabel = document.getElementById("absoluteSteps");
+    const angleLabel = document.getElementById("angleLabel");
+    const phaseLabel = document.getElementById("phaseLabel");
+    const modePill = document.getElementById("modePill");
+
+    function getStepsPerRev() {
+      return state.mode === "full" ? stepsPerRevFull : stepsPerRevFull * 2;
+    }
+
+    function log(msg) {
+      const ts = new Date().toLocaleTimeString();
+      const line = `[${ts}] ${msg}`;
+      logEl.textContent = `${line}\n${logEl.textContent}`.slice(0, 1800);
+    }
+
+    function updateCoils(activeNames) {
+      coilEls.forEach(el => {
+        const name = el.dataset.coil;
+        el.classList.toggle("active", activeNames.includes(name));
+      });
+    }
+
+    function updatePointer() {
+      const stepsPerRev = getStepsPerRev();
+      const angle = (state.absoluteSteps % stepsPerRev) * (360 / stepsPerRev);
+      pointerEl.style.transform = `translate(-50%, -100%) rotate(${angle}deg)`;
+      stepIndexLabel.textContent = state.tableIndex;
+      absoluteStepsLabel.textContent = state.absoluteSteps;
+      angleLabel.textContent = angle.toFixed(1) + " deg";
+      const phase = stepTables[state.mode][state.tableIndex].join("");
+      phaseLabel.textContent = phase;
+    }
+
+    function updateModeUI() {
+      sprLabel.textContent = getStepsPerRev();
+      modePill.textContent = state.mode === "full" ? "Full step engaged" : "Half step engaged";
+    }
+
+    function setStepRate(rate) {
+      state.stepRate = Math.max(0, Math.min(400, rate));
+      stepRateLabel.textContent = state.stepRate.toFixed(0);
+      const rpm = state.stepRate / getStepsPerRev() * 60;
+      rpmLabel.textContent = rpm.toFixed(1);
+    }
+
+    function stepOnce() {
+      const table = stepTables[state.mode];
+      state.tableIndex = (state.tableIndex + state.direction + table.length) % table.length;
+      const active = table[state.tableIndex];
+      state.absoluteSteps += state.direction;
+      updateCoils(active);
+      updatePointer();
+    }
+
+    function loop(ts) {
+      const intervalMs = state.stepRate > 0 ? 1000 / state.stepRate : Infinity;
+      if (state.running && ts - state.lastTick >= intervalMs) {
+        state.lastTick = ts;
+        stepOnce();
+      }
+      requestAnimationFrame(loop);
+    }
+
+    // Event wiring
+    document.getElementById("mode").addEventListener("change", e => {
+      state.mode = e.target.value;
+      state.tableIndex = 0;
+      log(`Mode -> ${state.mode === "full" ? "Full step" : "Half step"}`);
+      updateModeUI();
+      updatePointer();
+      updateCoils(stepTables[state.mode][state.tableIndex]);
+      setStepRate(state.stepRate); // recompute rpm
+    });
+
+    document.getElementById("speed").addEventListener("input", e => {
+      setStepRate(parseFloat(e.target.value));
+    });
+
+    document.getElementById("dirFwd").addEventListener("click", () => {
+      state.direction = 1;
+      log("Direction -> Forward");
+    });
+    document.getElementById("dirRev").addEventListener("click", () => {
+      state.direction = -1;
+      log("Direction -> Reverse");
+    });
+
+    document.getElementById("runToggle").addEventListener("click", e => {
+      state.running = !state.running;
+      e.target.textContent = state.running ? "Pause" : "Run";
+      log(state.running ? "Run" : "Pause");
+    });
+
+    document.getElementById("stepOnce").addEventListener("click", () => {
+      state.running = false;
+      document.getElementById("runToggle").textContent = "Run";
+      stepOnce();
+      log("Manual single step");
+    });
+
+    // Init
+    updateModeUI();
+    updateCoils(stepTables[state.mode][state.tableIndex]);
+    setStepRate(state.stepRate);
+    updatePointer();
+    log("Initialized simulator");
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
